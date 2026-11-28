@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% macro tree(nodes) %}
+<ul class="tree">
+  {% for n in nodes %}
+  <li>
+    {% if n.type == "dir" %}<strong>{{ n.name }}/</strong>{% else %}{{ n.name }}{% endif %}
+    {% if n.children %}{{ tree(n.children) }}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% block content %}
+<div class="card">
+  <h2>Analyze a repository</h2>
+  <p class="help">Point the analyzer at any folder on this computer, or upload a <code>.zip</code> of a repository. No GitHub account or token is needed. Commit statistics come from <code>git log</code> when the folder is a git repository.</p>
+  <form method="post" action="{{ url_for('analyze') }}">
+    <div class="form-row">
+      <div class="field" style="flex: 3;">
+        <label for="path">Folder path</label>
+        <input type="text" id="path" name="path" placeholder="/home/user/my-project" required>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" type="submit">Analyze folder</button>
+      <button class="btn secondary" type="submit" formaction="{{ url_for('analyze') }}" onclick="document.getElementById('path').value={{ demo_path|tojson }}; return true;">Analyze demo project</button>
+    </div>
+  </form>
+  <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" style="margin-top: 16px;">
+    <div class="form-row">
+      <div class="field" style="flex: 3;">
+        <label for="archive">Or upload a .zip archive</label>
+        <input type="file" id="archive" name="archive" accept=".zip" required>
+      </div>
+    </div>
+    <button class="btn secondary" type="submit">Analyze archive</button>
+  </form>
+</div>
+
+{% if report %}
+<div class="stats">
+  <div class="stat"><div class="label">Files</div><div class="value">{{ report.total_files }}</div></div>
+  <div class="stat"><div class="label">Lines of code</div><div class="value">{{ report.total_lines }}</div></div>
+  <div class="stat"><div class="label">Size</div><div class="value">{{ (report.total_bytes / 1024) | round(1) }} KiB</div></div>
+  <div class="stat"><div class="label">Top language</div><div class="value">{{ report.top_language or '—' }}</div></div>
+  <div class="stat"><div class="label">Commits</div><div class="value">{{ report.commits.commits if report.commits else '—' }}</div></div>
+</div>
+
+<div class="card">
+  <h2>{{ report.name }}</h2>
+  <p class="help">{{ report.path }}</p>
+  <h3>Languages</h3>
+  {% if report.languages %}
+  <table>
+    <thead><tr><th>Language</th><th class="num">Files</th><th class="num">Lines</th><th class="num">Share</th></tr></thead>
+    <tbody>
+      {% for lang in report.languages %}
+      <tr><td><span class="badge indigo">{{ lang.language }}</span></td><td class="num">{{ lang.files }}</td><td class="num">{{ lang.lines }}</td><td class="num">{{ lang.share }}%</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No files found in this folder.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Commits</h2>
+  {% if report.commits is none %}
+  <p class="empty">Not a git repository — no commit statistics available.</p>
+  {% elif report.commits.commits == 0 %}
+  <p class="empty">Git repository with no commits yet.</p>
+  {% else %}
+  <p>First commit {{ report.commits.first_commit }} &middot; latest {{ report.commits.last_commit }}</p>
+  <table>
+    <thead><tr><th>Author</th><th class="num">Commits</th></tr></thead>
+    <tbody>
+      {% for a in report.commits.authors %}
+      <tr><td>{{ a.author }}</td><td class="num">{{ a.commits }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if report.commits.per_month %}
+  <h3>Commits per month</h3>
+  <table>
+    <thead><tr><th>Month</th><th class="num">Commits</th></tr></thead>
+    <tbody>
+      {% for m in report.commits.per_month %}
+      <tr><td>{{ m.month }}</td><td class="num">{{ m.commits }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>File structure</h2>
+  {{ tree(report.tree) }}
+  <h3>Largest files</h3>
+  <table>
+    <thead><tr><th>File</th><th class="num">Bytes</th></tr></thead>
+    <tbody>
+      {% for f in report.largest_files %}
+      <tr><td>{{ f.path }}</td><td class="num">{{ f.bytes }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Analysis history</h2>
+  {% if history %}
+  <table>
+    <thead><tr><th>When</th><th>Repository</th><th class="num">Files</th><th class="num">Lines</th><th>Top language</th><th class="num">Commits</th></tr></thead>
+    <tbody>
+      {% for a in history %}
+      <tr><td>{{ a.analyzed_at }}</td><td>{{ a.name }}<br><span class="help">{{ a.path }}</span></td><td class="num">{{ a.total_files }}</td><td class="num">{{ a.total_lines }}</td><td>{{ a.top_language or '—' }}</td><td class="num">{{ a.commits if a.commits is not none else '—' }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="{{ url_for('clear_history') }}" style="margin-top: 12px;">
+    <button class="btn small danger" type="submit" data-confirm="Clear the analysis history?">Clear history</button>
+  </form>
+  {% else %}
+  <p class="empty">No analyses yet. Analyze a folder above to start the history.</p>
+  {% endif %}
+</div>
+{% endblock %}
